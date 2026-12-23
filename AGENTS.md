@@ -20,7 +20,7 @@ CHARLOTTE_AUTONOMY=approve_on_save   # or full
 
 - **Requires:** PHP 8.4, Laravel 13, a queue worker, and a Prism provider
   configured as usual (`config/prism.php`, its key in `.env`).
-  `particle-academy/prism-harness` (0.23.2 or later) and
+  `particle-academy/prism-harness` (0.26.11 or later) and
   `particle-academy/fancy-cms` install with Charlotte.
 - Full setup: [docs/laravel-quickstart.md](docs/laravel-quickstart.md).
 

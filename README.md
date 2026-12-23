@@ -422,7 +422,7 @@ the harness session and the person's message.
 ## Requirements
 
 - PHP 8.4, Laravel 13 (illuminate components), a queue worker.
-- `particle-academy/prism-harness` (0.23.2 or later) and
+- `particle-academy/prism-harness` (0.26.11 or later) and
   `particle-academy/fancy-cms`, installed with Charlotte.
 
 ## Security
