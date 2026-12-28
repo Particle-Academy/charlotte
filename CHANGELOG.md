@@ -21,7 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
-- Raised the lowest accepted `particle-academy/prism` to 0.156.2 and `particle-academy/prism-harness` to 0.26.11. Older versions could run an approved tool call again without a new approval (GHSA-mwqh-rxh6-qv7h, GHSA-jc3v-v77r-9p38) or send the provider a stored tool call the model never made (GHSA-v3xq-j9j7-672h). **What to do:** update this package together with its dependencies (`composer update particle-academy/charlotte -W`). If your lock file already has these versions, nothing changes.
+- Raised the lowest accepted `particle-academy/prism` to 0.156.3 and `particle-academy/prism-harness` to 0.26.12.
+  With older versions a tool call could run although it had been denied, or a second time
+  (PKSA-gw5h-dc11-cth5, PKSA-5f9d-wv46-c73s). **What to do:** update both together, and read "Before you
+  update" in their release notes if approvals are waiting.
+- Before that, raised them to 0.156.2 and 0.26.11. Older versions could run an approved tool call again without a new approval (GHSA-mwqh-rxh6-qv7h, GHSA-jc3v-v77r-9p38) or send the provider a stored tool call the model never made (GHSA-v3xq-j9j7-672h). **What to do:** update this package together with its dependencies (`composer update particle-academy/charlotte -W`). If your lock file already has these versions, nothing changes.
 
 ### Changed
 

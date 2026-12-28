@@ -120,7 +120,9 @@ final class ScriptedProvider extends Provider
             }
             foreach ($step['tools'] ?? [] as $k => $call) {
                 $args = $call['args'] instanceof \Closure ? ($call['args'])($this->calls) : $call['args'];
-                $id = 'call_'.$i.'_'.$k;
+                // Unique per request, as a real provider's ids are: the harness refuses
+                // a reply that takes the id of an earlier step's call.
+                $id = 'call_'.count($this->requests).'_'.$i.'_'.$k;
                 yield new ToolCallEvent('e-call-'.$i.'-'.$k, $at, new ToolCall($id, $call['name'], $args), $message);
                 $tool = $tools[$call['name']] ?? throw new RuntimeException('Script called an unoffered tool: '.$call['name']);
                 $output = $tool->handle(...$args);
