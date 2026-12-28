@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
 ### Added
 
 - **Choose which finish checks can stop the agent from finishing.** List them in `charlotte.finish.disabled_gates`, or per workspace with `Charlotte::finishUsing()`, so one app can hold both websites and in-app reports. A disabled check still runs: it is reported as a warning marked `disabled`, and its findings are handed to your app under `disabledChecks` (on `draft.ready`, the `cms_finish` result and `$session->state()`). An unknown name is an error. The agent and the design critic are told which checks are off. See "Choosing the finish checks" in the README. **What to do:** nothing. The list is empty by default, and then checks, results, prompts and tool texts are exactly as before.
