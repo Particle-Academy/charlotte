@@ -113,7 +113,9 @@ a working chat on nothing but `fetch`.
   (layout, link spacing, responsive layout, an orphaned grid row, a thin
   hero, a tap target under 44 px, a plain list of 4 or more items, a
   required image, the meta description, an unsupported figure or date). It
-  does not publish.
+  does not publish. To turn a check off, see "Choosing the finish checks" in
+  the README; what a disabled check finds is under `disabledChecks` in
+  `$session->state()`, so show it to the person who approves.
 - Publishing is yours alone: `$session->publish($revision, $userId)` copies the
   draft at the revision the person reviewed. Render it with fancy-cms's
   `PageRenderer`, read from `PageRepository::published()`.

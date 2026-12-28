@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Charlotte;
 
 use Charlotte\Checks\Checks;
+use Charlotte\Checks\FinishOptions;
 use Charlotte\Checks\QualityChecks;
 use Charlotte\Checks\SiteChecks;
 use Charlotte\Drafts\NodeTypes;
@@ -253,19 +254,7 @@ final class SiteWorkspace
             $revision = $this->revision($session);
             $this->workspace->assertCurrent($revision, $basedOn, 'Pass the site revision from site_get; it changes with every page, region or route edit.');
 
-            $defects = [];
-            $contrast = [];
-            $staged = false;
-            foreach ($site->documentIds() as $id) {
-                $doc = $session->onPage($site->documentKey($id));
-                $staged = $staged || $this->workspace->view($doc)['staged'];
-                $result = $this->workspace->checkResult($doc, null, self::skip($site, $id), [$revision]);
-                $contrast[$id] = $result['contrast'];
-                foreach ($result['defects'] as $defect) {
-                    $defects[] = ['page' => $id] + $defect;
-                }
-            }
-            $defects = [...$defects, ...$this->siteDefects($session, $site)];
+            [$defects, $contrast, $staged] = $this->defects($session, $site, $revision);
             $summary = Checks::summary($defects);
             $this->workspace->record($session->id, EventTypes::CHECKS_RESULT, Workspace::SYSTEM,
                 ['revision' => $revision, 'site' => $site->key, 'summary' => $summary, 'defects' => $defects, 'contrast' => $contrast]);
@@ -274,9 +263,11 @@ final class SiteWorkspace
                 return ['refused' => $gates, 'revision' => $revision]; // the checks.result stays on the log
             }
             $this->sessions->update($session->id, ['ready_revision' => $revision]);
-            $this->workspace->record($session->id, EventTypes::DRAFT_READY, Workspace::AGENT, ['revision' => $revision, 'staged' => $staged, 'site' => $site->key]);
+            $disabled = FinishOptions::findings($defects);
+            $disabled = $disabled === [] ? [] : ['disabledChecks' => $disabled];
+            $this->workspace->record($session->id, EventTypes::DRAFT_READY, Workspace::AGENT, ['revision' => $revision, 'staged' => $staged, 'site' => $site->key] + $disabled);
 
-            return ['revision' => $revision, 'ready' => true, 'staged' => $staged, 'checks' => $summary];
+            return ['revision' => $revision, 'ready' => true, 'staged' => $staged, 'checks' => $summary] + $disabled;
         });
         if (isset($result['refused'])) {
             $this->workspace->refuseFinish($session->id, $result['revision'], $result['refused']);
@@ -284,6 +275,18 @@ final class SiteWorkspace
         $this->workspace->resetRefusals($session->id);
 
         return $result;
+    }
+
+    /**
+     * {@see Workspace::disabledChecks()} for the whole site: every page and
+     * region, each finding with its `page`. Null when the host disabled none.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function disabledChecks(SessionRecord $session): ?array
+    {
+        return $this->workspace->finishOptions($session)->disabled() === [] ? null
+            : FinishOptions::findings($this->defects($session, $this->site($session), $this->revision($session))[0]);
     }
 
     /** The codes a document of this site is not judged on by itself (see {@see self::skip()}). */
@@ -366,6 +369,29 @@ final class SiteWorkspace
             'islands' => array_values(array_unique([...$this->workspace->islands()->types(), ...$used]))];
     }
 
+    /**
+     * Every defect of every document plus the site-wide ones, without recording them.
+     *
+     * @return array{0: list<array>, 1: array<string, array>, 2: bool} defects, contrast by document, whether any document is a pending change set
+     */
+    private function defects(SessionRecord $session, Site $site, string $revision): array
+    {
+        $defects = [];
+        $contrast = [];
+        $staged = false;
+        foreach ($site->documentIds() as $id) {
+            $doc = $session->onPage($site->documentKey($id));
+            $staged = $staged || $this->workspace->view($doc)['staged'];
+            $result = $this->workspace->checkResult($doc, null, self::skip($site, $id), [$revision]);
+            $contrast[$id] = $result['contrast'];
+            foreach ($result['defects'] as $defect) {
+                $defects[] = ['page' => $id] + $defect;
+            }
+        }
+
+        return [[...$defects, ...$this->siteDefects($session, $site)], $contrast, $staged];
+    }
+
     private function siteDefects(SessionRecord $session, Site $site): array
     {
         $docs = $this->documents($session);
@@ -377,7 +403,7 @@ final class SiteWorkspace
             is_string($homeDoc['id'] ?? null) ? $homeDoc['id'] : $home);
 
         return [...SiteChecks::check($site, $docs, $this->reserved), ...SiteChecks::facts($site, $docs, $session->brief),
-            ...array_map(fn (array $d) => ['page' => $home] + $d, $images)];
+            ...array_map(fn (array $d) => ['page' => $home] + $d, $this->workspace->finishOptions($session)->mark($images))];
     }
 
     /**

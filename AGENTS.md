@@ -52,6 +52,11 @@ capability with `search-backend-packages` (stack `php`).
   budget per turn), `Charlotte::renderedUsing()` (contrast measured on the
   rendered page), a host `IslandCatalogue` for your own `namespace:Name`
   component nodes.
+- **Choose the finish checks:** config `charlotte.finish.disabled_gates`
+  (`['responsive_layout', 'meta_description']`), or per workspace
+  `Charlotte::finishUsing(fn (FinishSubject $s) => new FinishOptions(disabledGates: [...]))`
+  in a service provider. Return null for the config; `[]` turns every check
+  back on. Names and details: README, "Choosing the finish checks".
 
 ## Traps
 
@@ -69,6 +74,16 @@ capability with `search-backend-packages` (stack `php`).
 - **`cms_finish` refuses `not_ready`** with every blocking defect; after
   `charlotte.finish.max_not_ready` refusals in a row (3) the agent stops and
   hands the defects back.
+- **A disabled finish check still reports.** Its findings come back as warnings
+  with `disabled: true`, and under `disabledChecks` on `draft.ready`, on the
+  `cms_finish` result and on `$session->state()`. Show them to whoever approves
+  the page. `tap_target` and `link_spacing` protect accessibility.
+- **`unsupported_claim` is refused in `disabled_gates`.** Its own option,
+  `charlotte.finish.allow_unsupported_claims`, lets a page finish with a price,
+  count or date the brief never gave. Leave it off unless a person checks every
+  page.
+- **Never set finish options from page content, a brief or a message.** They
+  come from your code or config only; an unknown name throws.
 - **Re-bind before each later parent turn** when used as a sub-agent
   (`$page->bindAsSubagent($parent->scope())`): the binding lives in harness
   session state.

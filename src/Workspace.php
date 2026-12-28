@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Charlotte;
 
 use Charlotte\Checks\Checks;
+use Charlotte\Checks\FinishOptions;
+use Charlotte\Checks\FinishPolicy;
 use Charlotte\Checks\RenderedEvidence;
 use Charlotte\Checks\RenderedEvidenceSource;
 use Charlotte\Data\ArrayDataCatalogue;
@@ -68,7 +70,33 @@ final class Workspace
         private readonly int $maxNotReady = 3,
         private readonly bool $stagedGates = true,
         private readonly int $islandSchemaMax = 8,
+        private readonly FinishPolicy $finish = new FinishPolicy,
     ) {}
+
+    /**
+     * Which finish checks the host disabled for this session's workspace.
+     * Asked of the host's config and code each time, never read from the
+     * session, the page or the brief, so no path that rebuilds a workspace
+     * from stored data can lose it and nothing an agent writes can change it.
+     *
+     * @throws \Charlotte\Checks\InvalidFinishOptions
+     */
+    public function finishOptions(SessionRecord $session): FinishOptions
+    {
+        return $this->finish->for($session);
+    }
+
+    /**
+     * What the checks the host disabled find on the document in view (an open
+     * change set's working copy, else the draft), for a person deciding
+     * whether to approve it. Null when the host disabled none. Reads only.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public function disabledChecks(SessionRecord $session): ?array
+    {
+        return $this->finishOptions($session)->disabled() === [] ? null : FinishOptions::findings($this->checkResult($session)['defects']);
+    }
 
     /** The host's data streams; empty when the host binds none. */
     public function data(): DataCatalogue
@@ -227,7 +255,8 @@ final class Workspace
         }
         [$rendered, $unavailable] = $this->rendered($session);
 
-        return Checks::run($view['doc'], $view['revision'], $session->brief, $this->links, $rendered, $alsoAccept, $skip, $unavailable, $this->data(), $this->assets->catalogue(), $this->stagedGates);
+        return Checks::run($view['doc'], $view['revision'], $session->brief, $this->links, $rendered, $alsoAccept, $skip, $unavailable, $this->data(), $this->assets->catalogue(), $this->stagedGates,
+            $this->finishOptions($session));
     }
 
     /**
@@ -249,10 +278,13 @@ final class Workspace
             if ($markSession) {
                 $this->sessions->update($session->id, ['ready_revision' => $view['revision']]);
             }
+            // What a disabled check found travels with the finished draft, to the host as well as the agent.
+            $disabled = FinishOptions::findings($checks['defects']);
+            $disabled = $disabled === [] ? [] : ['disabledChecks' => $disabled];
             $this->events->append($session->id, EventTypes::DRAFT_READY, self::AGENT,
-                ['revision' => $view['revision'], 'staged' => $view['staged']] + $this->pageField($session));
+                ['revision' => $view['revision'], 'staged' => $view['staged']] + $this->pageField($session) + $disabled);
 
-            return ['revision' => $view['revision'], 'ready' => true, 'staged' => $view['staged'], 'checks' => $checks['summary']];
+            return ['revision' => $view['revision'], 'ready' => true, 'staged' => $view['staged'], 'checks' => $checks['summary']] + $disabled;
         });
         if (isset($result['refused'])) {
             $this->refuseFinish($session->id, $result['revision'], $result['refused'], $draftPage, $run);

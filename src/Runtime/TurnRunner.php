@@ -78,6 +78,8 @@ final class TurnRunner
         $recorder = new StreamRecorder($this->workspace, $session->id);
         $runId = null;
         try {
+            // The host's finish settings, read before any provider call: an invalid one fails the turn with its code.
+            $this->workspace->finishOptions($session);
             $guide = $this->guides->current();
             $modeName = BuilderMode::nameFor($session->isSite());
             $tools = BuilderMode::toolsFor($session->isSite());

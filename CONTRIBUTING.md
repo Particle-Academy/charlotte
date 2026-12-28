@@ -95,6 +95,30 @@ read config through the container.
   inline, so `minHeight` counts only under a stack/grid parent); if fancy-cms
   changes those defaults, change `DesignChecks::BUTTON`. Regions and the 404
   page skip `hero_thin`/`hero_visual`.
+- **Disabled finish checks** (`Checks\FinishOptions`): the host's list (config
+  `charlotte.finish.disabled_gates`) and, separately, `allow_unsupported_claims`;
+  per workspace through `Checks\FinishOptionsSource` (`Charlotte::finishUsing()`),
+  whose non-null values replace the config's. `Checks\FinishPolicy` holds both
+  and is given to every `Workspace` by the one container binding;
+  `Workspace::finishOptions($session)` is the ONLY reader, asked afresh each
+  time. **Never store the setting** (session row, harness capability, job) or
+  derive it from anything an agent or person writes. `Checks\FinishSubject`
+  has only host-chosen keys, and no `page` on a site, where the agent names
+  pages. `FinishOptions::mark()` runs last in `Checks::run` (and on
+  `SiteWorkspace::siteDefects`' images), so `disabled` replaces `staged`; the
+  gates then pass it by because they look only at errors. `findings()` puts the
+  marked defects on `draft.ready`, the finish result and
+  `CharlotteSession::state()` as `disabledChecks`. A new gate needs an entry in
+  `Checks::RULES`, in `Checks\FinishNotice`'s word lists, in the README table
+  and config comment, and in `FinishOptions::ACCESSIBILITY` if it protects that.
+- **What agents are told about it** (`Checks\FinishNotice`): the texts of
+  `cms_check` / `cms_finish`, a section after the system prompt
+  (`Runtime\FinishNoticeContext`, a prism-harness `ContextProvider`, per
+  session, so the guide hash and the shared mode prompts never change), and the
+  critic's task. With nothing disabled every one is empty:
+  `tests/fixtures/agent-texts.json` holds what each agent read before the
+  feature, byte for byte. Change one of those texts on purpose and you write
+  `Tests\Support\AgentTexts::capture()` to that fixture again.
 - **The not_ready limit**: `charlotte_sessions.finish_refusals` counts
   consecutive refusals (`Workspace::refuseFinish()`, `limited()`). At
   `charlotte.finish.max_not_ready` the code is `not_ready_limit`; `PageTools`

@@ -18,6 +18,8 @@ use Charlotte\Http\DenyAll;
 use Charlotte\Policy\AssetCatalogue;
 use Charlotte\Policy\EmptyAssetCatalogue;
 use Charlotte\Policy\LinkPolicy;
+use Charlotte\Sessions\SessionRecord;
+use Charlotte\Runtime\FinishNoticeContext;
 use Charlotte\Runtime\HarnessDefaults;
 use Charlotte\Runtime\PageSubagents;
 use Charlotte\Runtime\TurnContextFactory;
@@ -38,6 +40,8 @@ use Charlotte\Transport\Sleeper;
 use Charlotte\Transport\UsleepSleeper;
 use Charlotte\Workspace;
 use Charlotte\SiteWorkspace;
+use Charlotte\Checks\FinishOptionsSource;
+use Charlotte\Checks\FinishPolicy;
 use Charlotte\Checks\NoRenderedEvidence;
 use Charlotte\Checks\RenderedEvidenceSource;
 use Charlotte\Critique\CriticMode;
@@ -52,6 +56,7 @@ use Charlotte\Storage\DatabaseSiteRepository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\ServiceProvider;
+use Prism\Harness\Context\MemoryHooks;
 use Prism\Harness\Modes\ModeRegistry;
 use Prism\Harness\Sessions\Session;
 use Prism\Harness\Tools\ToolRegistry;
@@ -102,6 +107,9 @@ final class CharlotteServiceProvider extends ServiceProvider
             max(1, (int) $app['config']->get('charlotte.finish.max_not_ready', 3)),
             (bool) $app['config']->get('charlotte.finish.staged_gates', true),
             max(1, (int) $app['config']->get('charlotte.islands.schema_max_types', 8)),
+            // Every workspace is built here (request, queue job, sub-agent, critique), so each asks the host afresh.
+            new FinishPolicy((array) $app['config']->get('charlotte.finish', []),
+                $app->bound(FinishOptionsSource::class) ? $app->make(FinishOptionsSource::class) : null),
         ));
         $this->app->bind(SiteWorkspace::class, fn (Application $app) => new SiteWorkspace(
             $app['db']->connection(), $app->make(Workspace::class), $app->make(SessionStore::class), $app->make(SiteRepository::class),
@@ -197,15 +205,28 @@ final class CharlotteServiceProvider extends ServiceProvider
             if (! in_array($mode, [BuilderMode::NAME, BuilderMode::SITE_NAME], true)) {
                 return [];
             }
-            $capability = $session->capability('charlotte');
-            $id = $capability['session'] ?? null;
-            if (! is_string($id) || $session->scope() !== 'charlotte:'.$id) {
+            $id = self::builderSession($session);
+            if ($id === null) {
                 return [];
             }
 
             return (new PageTools($this->app->make(Workspace::class), $id, $this->app->make(SiteWorkspace::class),
                 subagents: $mode === BuilderMode::SITE_NAME ? $this->app->make(PageSubagents::class) : null))->prismTools();
         });
+
+        // Which finish checks the host disabled, told to that session's agents
+        // after the shared system prompt (never in the guide or a mode prompt).
+        $this->app->make(MemoryHooks::class)->provide(new FinishNoticeContext(
+            function (Session $session): ?SessionRecord {
+                if ($session->mode() === BuilderMode::PAGE_SUB_NAME) {
+                    return $this->app->make(PageSubagents::class)->boundSession($session);
+                }
+                $id = self::builderSession($session);
+
+                return $id === null ? null : $this->app->make(SessionStore::class)->find($id);
+            },
+            fn (): Workspace => $this->app->make(Workspace::class),
+        ));
 
         // Optional usage/cost observation. Listens only if the installed Prism
         // has telemetry events at all; records only while both flags are on.
@@ -226,5 +247,13 @@ final class CharlotteServiceProvider extends ServiceProvider
             $events = class_exists(UsageTelemetry::PRISM_STEP_EVENT) ? [UsageTelemetry::PRISM_STEP_EVENT, UsageTelemetry::PRISM_EVENT] : [UsageTelemetry::PRISM_EVENT];
             $this->app['events']->listen($events, $listener);
         }
+    }
+
+    /** The Charlotte session a builder-mode harness session is bound to, at that session's own address, or null. */
+    private static function builderSession(Session $session): ?string
+    {
+        $id = $session->capability('charlotte')['session'] ?? null;
+
+        return is_string($id) && $session->scope() === 'charlotte:'.$id ? $id : null;
     }
 }

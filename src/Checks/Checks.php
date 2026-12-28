@@ -36,7 +36,8 @@ final class Checks
      * The codes that, at `error` severity, make cms_finish refuse: what the
      * lab's reviewer scored a page down or to 0 for (runs 423-463, then the
      * design gates from runs 504-512). Every other error is still reported
-     * and still lets the draft be marked ready.
+     * and still lets the draft be marked ready. A host may disable any of
+     * them for its workspace ({@see FinishOptions}): then it is a warning.
      */
     public const FINISH_GATES = ['layout_missing', 'link_spacing', 'responsive_layout', 'required_image_missing', 'meta_description', 'unsupported_claim',
         'grid_orphan', 'hero_thin', 'tap_target', 'bare_list'];
@@ -96,10 +97,11 @@ final class Checks
      * @param  string|null  $unavailable  why no report could be obtained, when the caller tried
      * @param  list<array{handle: string}>  $assets  the host AssetCatalogue's catalogue(), for the required-image check
      * @param  bool  $stagedGates  report Checks::STAGED_GATES as warnings (config charlotte.finish.staged_gates)
+     * @param  FinishOptions|null  $finish  the checks the host disabled: reported as warnings marked `disabled`, which wins over `staged`
      * @return array{revision: string, summary: array{errors: int, warnings: int, info: int}, defects: list<array>, facts: array, contrast: array}
      */
     public static function run(array $doc, string $revision, Brief $brief, LinkPolicy $links, ?RenderedEvidence $rendered = null,
-        array $alsoAccept = [], array $skip = [], ?string $unavailable = null, ?DataCatalogue $data = null, array $assets = [], bool $stagedGates = false): array
+        array $alsoAccept = [], array $skip = [], ?string $unavailable = null, ?DataCatalogue $data = null, array $assets = [], bool $stagedGates = false, ?FinishOptions $finish = null): array
     {
         $facts = PageChecks::facts($doc);
         $defects = [...PageChecks::check($doc), ...FactChecks::check($doc, $brief), ...QualityChecks::check($doc, $brief, $assets), ...DesignChecks::check($doc, $stagedGates)];
@@ -136,6 +138,7 @@ final class Checks
             $defects = array_values(array_filter($defects, fn (array $d) => ! in_array($d['code'], $skip, true)));
         }
         $defects = self::locate($defects, is_string($doc['id'] ?? null) ? $doc['id'] : 'page');
+        $defects = $finish?->mark($defects) ?? $defects;
 
         return ['revision' => $revision, 'summary' => self::summary($defects), 'defects' => $defects, 'facts' => $facts, 'contrast' => $contrast];
     }

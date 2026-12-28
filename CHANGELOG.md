@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Choose which finish checks can stop the agent from finishing.** List them in `charlotte.finish.disabled_gates`, or per workspace with `Charlotte::finishUsing()`, so one app can hold both websites and in-app reports. A disabled check still runs: it is reported as a warning marked `disabled`, and its findings are handed to your app under `disabledChecks` (on `draft.ready`, the `cms_finish` result and `$session->state()`). An unknown name is an error. The agent and the design critic are told which checks are off. See "Choosing the finish checks" in the README. **What to do:** nothing. The list is empty by default, and then checks, results, prompts and tool texts are exactly as before.
+- **`charlotte.finish.allow_unsupported_claims`** (default false, also per workspace). `unsupported_claim` cannot go in the list above. With this on, the agent can finish a page that states a price, count, percentage or date your brief does not give, and a warning is all you get. **What to do:** nothing; leave it off unless a person checks every page.
+
 ### Security
 
 - Raised the lowest accepted `particle-academy/prism` to 0.156.2 and `particle-academy/prism-harness` to 0.26.11. Older versions could run an approved tool call again without a new approval (GHSA-mwqh-rxh6-qv7h, GHSA-jc3v-v77r-9p38) or send the provider a stored tool call the model never made (GHSA-v3xq-j9j7-672h). **What to do:** update this package together with its dependencies (`composer update particle-academy/charlotte -W`). If your lock file already has these versions, nothing changes.

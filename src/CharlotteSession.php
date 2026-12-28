@@ -37,6 +37,13 @@ final class CharlotteSession
         $record = $this->record();
         $state = $this->workspace()->state($record);
 
+        // Only when the host disabled finish checks: what they find on what the
+        // person is about to approve, so nothing is approved without being told.
+        $disabled = $record->isSite() ? $this->sites()->disabledChecks($record) : $this->workspace()->disabledChecks($record);
+        if ($disabled !== null) {
+            $state['disabledChecks'] = $disabled;
+        }
+
         // A site session's doc/revision/proposal are the SELECTED document's;
         // `site` is the structure and the site revision publish() takes.
         return $record->isSite() ? $state + ['site' => $this->sites()->describe($record)] : $state;

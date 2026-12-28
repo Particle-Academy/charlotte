@@ -46,7 +46,9 @@ UI you build reads it. A plain `fetch` loop is enough
   `charlotte.finish.max_not_ready` refusals in a row (3) the agent stops and
   hands the defects back. An agent cannot write a stack or grid without a
   `layout`. The builder prompt carries a responsive skeleton, type scale and
-  spacing scale to start from, as fancy-cms data.
+  spacing scale to start from, as fancy-cms data. You can turn single checks
+  off, for the whole app or for one workspace
+  ([Choosing the finish checks](#choosing-the-finish-checks)).
 - **A versioned, overridable guide.** fancy-cms's authoring guide plus
   Charlotte's own (drafts, autonomy, content truth, the webmaster lessons).
   Layer your house style on top; every session records the guide hash it ran.
@@ -376,6 +378,99 @@ pass, and an undeclared one is refused. The child's run is its own harness
 run, linked beneath the parent's thread. Call
 `$page->bindAsSubagent($parent->scope())` again before a later parent turn,
 because the binding's provider and model live in harness session state.
+
+## Choosing the finish checks
+
+By default every finish check applies. Some pages have no use for some of them:
+an in-app report is fine in one column and needs no meta description. You can
+choose which checks may stop the agent from finishing.
+
+**For the whole app**, in `config/charlotte.php`:
+
+```php
+'finish' => [
+    'disabled_gates' => ['responsive_layout', 'meta_description'],   // default []
+],
+```
+
+**For one workspace**, so one app can hold both websites and in-app reports.
+Register this in a service provider, because queue workers need it too:
+
+```php
+use Charlotte\Checks\FinishOptions;
+use Charlotte\Checks\FinishSubject;
+
+Charlotte::finishUsing(fn (FinishSubject $s): ?FinishOptions =>
+    str_starts_with((string) $s->page, 'report-')
+        ? new FinishOptions(disabledGates: ['responsive_layout', 'meta_description'])
+        : null);                                  // null: use the config
+```
+
+What you return replaces the config value for that workspace. An empty list
+turns every check back on, and an option you leave out keeps the config value.
+You can also bind your own `Charlotte\Checks\FinishOptionsSource`.
+
+| Name | What it asks of the page |
+|---|---|
+| `layout_missing` | every stack and grid has a `layout` |
+| `link_spacing` | links and buttons side by side have space between them (**accessibility**) |
+| `responsive_layout` | sections change at tablet or desktop width, with columns somewhere |
+| `required_image_missing` | every image the brief requires is placed |
+| `meta_description` | there is a meta description of at most 155 characters |
+| `grid_orphan` | no grid ends with a short row or empty cells |
+| `hero_thin` | the first section has copy, and a call to action or a visual |
+| `tap_target` | links and buttons are at least 44 px tall (**accessibility**) |
+| `bare_list` | a list of 4 or more items is styled |
+
+Any other name is an error that lists the valid ones: `open()` throws
+`InvalidFinishOptions`, and a turn that was already queued fails with
+`finish_options_invalid`.
+
+**A disabled check is never hidden.** It still runs. What it finds is reported
+as a warning with `disabled: true` and a `note`; the two accessibility checks
+say in that note what is at stake. You receive it as well as the agent, under
+`disabledChecks`:
+
+- on the `draft.ready` event, and on the result of `cms_finish`, when a
+  disabled check failed;
+- on `$session->state()` (and `GET /sessions/{s}`) whenever you have disabled a
+  check, for the version the person is about to approve. Show it to them there.
+
+**Together with `staged_gates`:** a check carries one mark. Staging turns
+`grid_orphan`, `hero_thin`, `tap_target` and `bare_list` into warnings marked
+`staged`. If you disable one of them, it is marked `disabled` instead, and it
+stays a warning when you turn staging off.
+
+Disabling `layout_missing` does not let the agent write a stack or grid without
+a `layout`: `cms_apply` still refuses that.
+
+**The agent is told.** Checks you disable are left out of the rules in the text
+of `cms_finish`, and named as turned off in the agent's prompt, so it does not
+add columns or a description nobody asked for. The design critic is told too.
+
+**Only your code and config can set this.** It is not stored with the session,
+and nothing in the page, the brief, a message or a tool call changes it. Every
+place that rebuilds a workspace asks you again: a queued turn, a continued one,
+the critique loop, a page sub-agent. Your callback receives the session id, the
+tenant, and the page or site key you opened the session with. On a site `page`
+is null, because there the agent names the pages. If your users choose page
+keys themselves (the `open` route takes one from the request), don't let a key
+alone turn checks off unless your authorization hook controls who may use it.
+
+### Invented figures have their own option
+
+`unsupported_claim` stops the agent from finishing a page with a price, count,
+percentage, date or contact detail that is not in your brief. `disabled_gates`
+refuses that name. If you really want to accept such pages, say so by name:
+
+```php
+'finish' => ['allow_unsupported_claims' => true],        // or new FinishOptions(allowUnsupportedClaims: true)
+```
+
+**What you lose:** nothing in Charlotte stops an invented price or date any
+more. The page is marked ready with it on. You still get the warning, and from
+then on a person reading that warning is the only thing between the invention
+and your visitors.
 
 ## Host budgets (optional)
 

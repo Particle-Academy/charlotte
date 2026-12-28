@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Charlotte;
 
 use Charlotte\Brief\Brief;
+use Charlotte\Checks\CallbackFinishOptionsSource;
 use Charlotte\Checks\CallbackRenderedEvidenceSource;
+use Charlotte\Checks\FinishOptions;
+use Charlotte\Checks\FinishOptionsSource;
+use Charlotte\Checks\FinishSubject;
 use Charlotte\Checks\RenderedEvidenceSource;
 use Charlotte\Critique\CallbackPageRenderer;
 use Charlotte\Critique\PageRenderer;
@@ -87,6 +91,7 @@ final class Charlotte
             guideHash: $guide->guideHash, guide: $guide->toArray() + ['examples' => Examples::sample($id)], status: 'idle',
             stopRequestedAt: null, readyRevision: null,
         );
+        $this->container->make(Workspace::class)->finishOptions($record); // an invalid finish setting stops here, not mid-turn
 
         $this->container->make(ConnectionInterface::class)->transaction(function () use ($record, $document): void {
             $this->container->make(PageRepository::class)->ensure($record->tenant, $record->page, $document ?? NodeTypes::emptyDocument($record->page));
@@ -139,6 +144,7 @@ final class Charlotte
                 guideHash: $guide->guideHash, guide: $guide->toArray() + ['examples' => Examples::sample($id)], status: 'idle',
                 stopRequestedAt: null, readyRevision: null, site: $site,
             );
+            $this->container->make(Workspace::class)->finishOptions($record); // an invalid finish setting stops here, not mid-turn
             $this->container->make(SessionStore::class)->create($record);
             $this->container->make(Workspace::class)->record($record->id, EventTypes::SESSION_STATUS, Workspace::SYSTEM, ['status' => 'idle']);
 
@@ -161,6 +167,26 @@ final class Charlotte
     public function renderedUsing(Closure $source): void
     {
         $this->container->instance(RenderedEvidenceSource::class, new CallbackRenderedEvidenceSource($source));
+    }
+
+    /**
+     * OPTIONAL: which finish checks can hold cms_finish back, per workspace.
+     * Return null to use config `charlotte.finish`; what a returned
+     * {@see FinishOptions} gives replaces that config value for this
+     * workspace (an empty list turns every check back on). Same as binding a
+     * {@see FinishOptionsSource}.
+     *
+     *     Charlotte::finishUsing(fn (FinishSubject $s): ?FinishOptions => str_starts_with((string) $s->page, 'report-')
+     *         ? new FinishOptions(disabledGates: ['responsive_layout', 'meta_description']) : null);
+     *
+     * Register it in a service provider, so queue workers have it too: it is
+     * asked each time and never stored with the session.
+     *
+     * @param  Closure(FinishSubject): ?FinishOptions  $options
+     */
+    public function finishUsing(Closure $options): void
+    {
+        $this->container->instance(FinishOptionsSource::class, new CallbackFinishOptionsSource($options));
     }
 
     /**

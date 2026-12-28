@@ -51,6 +51,23 @@ return [
         // `staged` and never refuse cms_finish, so a run shows how often the
         // agent fixes them unprompted. Set false to make them blocking.
         'staged_gates' => (bool) env('CHARLOTTE_FINISH_STAGED_GATES', true),
+
+        // Finish checks that must NOT stop the agent from finishing. Empty (the
+        // default): every check applies. A disabled check still runs and is
+        // reported as a warning marked `disabled`, to the agent and to your app.
+        // Valid names: layout_missing, link_spacing, responsive_layout,
+        // required_image_missing, meta_description, grid_orphan, hero_thin,
+        // tap_target, bare_list. Any other name is an error. link_spacing and
+        // tap_target protect accessibility. Disabled wins over staged. For one
+        // workspace only (say, in-app reports), use Charlotte::finishUsing().
+        'disabled_gates' => [],
+
+        // unsupported_claim is not accepted in the list above. It stops the
+        // agent from finishing a page that states a price, count, percentage,
+        // date or contact detail your brief does not give. Set this true and an
+        // invented one no longer stops it: you get a warning, and a person has
+        // to catch it. Must be true or false.
+        'allow_unsupported_claims' => false,
     ],
 
     /*

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Charlotte\Critique;
 
+use Charlotte\Checks\FinishNotice;
 use Charlotte\Events\EventTypes;
 use Charlotte\Sessions\SessionRecord;
 use Charlotte\Workspace;
@@ -155,7 +156,7 @@ final class DesignLoop
                 break;
             }
             $critic->thread()->linkBeneath($builder->thread(), $context->rootRunId());
-            $response = $this->runtime->send($critic, self::task($doc, $shots), null, $child,
+            $response = $this->runtime->send($critic, self::task($doc, $shots, FinishNotice::critic($this->workspace->finishOptions($session))), null, $child,
                 array_map(fn (Screenshot $s) => $s->image, $shots));
         } catch (RunNotPermitted) {
             return $this->record($session, $base + $spent() + ['outcome' => $context->ledger->cancelled() ? 'cancelled' : 'exhausted'], null);
@@ -261,11 +262,12 @@ final class DesignLoop
 
     /**
      * What the critic is given besides the captures: their order and labels,
-     * and the node outline. Nothing of the builder.
+     * and the node outline, then the rules the host disabled, if any, so it
+     * does not ask for what the host turned off. Nothing of the builder.
      *
      * @param  list<Screenshot>  $shots
      */
-    private static function task(array $doc, array $shots): string
+    private static function task(array $doc, array $shots, string $notRequired = ''): string
     {
         $lines = [];
         foreach (array_slice(is_array($doc['nodes'] ?? null) ? $doc['nodes'] : [], 0, 300, true) as $key => $node) {
@@ -289,7 +291,7 @@ final class DesignLoop
         }
 
         return "The captures are attached in this order, one viewport each, at native resolution:\n".implode("\n", $captures)
-            ."\n\nThe page's nodes:\n".implode("\n", $lines)."\n\nList the observable defects as your instructions describe. JSON only.";
+            ."\n\nThe page's nodes:\n".implode("\n", $lines).$notRequired."\n\nList the observable defects as your instructions describe. JSON only.";
     }
 
     /** @return array{incomplete: int, over_cap: int, unknown_node: int, unlocated: int} */
